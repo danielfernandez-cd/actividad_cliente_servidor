@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>¿Cómo viajan los datos?</title>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;700;800&display=swap" rel="stylesheet"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #080c14;
+      --panel: #0d1422;
+      --border: #1e2d4a;
+      --accent: #00d4ff;
+      --accent2: #ff6b35;
+      --green: #00ff88;
+      --text: #c8d8f0;
+      --text-dim: #576e8f;
+      --server: #1a0a2e;
+      --server-border: #6c3fc5;
+    }
+
+    html, body { width:100%; height:100%; background:var(--bg); font-family:'Syne',sans-serif; color:var(--text); overflow:hidden; }
+
+    .scene { width:100vw; height:100vh; display:grid; grid-template-rows:auto 1fr auto; }
+
+    /* HEADER */
+    header { padding:12px 32px; display:flex; align-items:center; gap:16px; border-bottom:1px solid var(--border); background:var(--panel); }
+    header h1 { font-size:1.05rem; font-weight:800; letter-spacing:.04em; color:var(--accent); }
+    .step-indicator { margin-left:auto; display:flex; gap:8px; align-items:center; }
+    .dot { width:8px; height:8px; border-radius:50%; background:var(--border); transition:background .3s, transform .3s; }
+    .dot.active { background:var(--accent); transform:scale(1.4); }
+    .dot.done   { background:var(--green); }
+
+    /* MAIN */
+    main { display:grid; grid-template-columns:1fr 88px 1fr; align-items:stretch; padding:12px 20px; gap:0; min-height:0; }
+
+    /* PANELS */
+    .panel { background:var(--panel); border:1px solid var(--border); border-radius:16px; display:flex; flex-direction:column; overflow:hidden; height:100%; }
+    .panel-header { padding:9px 14px; display:flex; align-items:center; gap:10px; border-bottom:1px solid var(--border); background:rgba(255,255,255,.03); flex-shrink:0; }
+    .panel-icon { width:30px; height:30px; border-radius:8px; display:flex; align-items:center; justify-content:center; font-size:.95rem; }
+    .client-icon { background:rgba(0,212,255,.15); }
+    .server-icon { background:rgba(108,63,197,.2); }
+    .panel-title { font-weight:800; font-size:1rem; letter-spacing: 1px; }
+    .panel-sub { font-size:.68rem; color:var(--text-dim); margin-left:auto; font-family:'Space Mono',monospace; }
+    .panel-body { flex:1; padding:12px 14px; display:flex; flex-direction:column; gap:9px; overflow:hidden; min-height:0; }
+
+    /* CLIENT */
+    .browser-bar { background:var(--bg); border:1px solid var(--border); border-radius:8px; padding:7px 11px; display:flex; align-items:center; gap:8px; flex-shrink:0; }
+    .browser-dots span { display:inline-block; width:7px; height:7px; border-radius:50%; margin-right:3px; }
+    .url-display { flex:1; font-family:'Space Mono',monospace; font-size:.8rem; color:var(--text-dim); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; transition:color .3s; }
+    .url-display.active { color:var(--accent); }
+
+    .site-selector { flex-shrink:0; }
+    .site-selector label { font-size:.8rem; color:var(--text-dim); margin-bottom:6px; display:block; }
+    .sites-grid { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+    .site-btn { background:#1e2a41; border:2px solid var(--border); border-radius:25px; padding:7px 10px; cursor:pointer; display:flex; align-items:center; gap:7px; transition:border-color .2s, background .2s, transform .15s; color:var(--text); }
+    .site-btn:hover { border-color:var(--accent); background:rgba(0,212,255,.06); transform:translateY(-1px); }
+    .site-btn.selected { border-color:var(--accent); background:rgba(0,212,255,.1); }
+    .site-btn .site-emoji { font-size:1rem; }
+    .site-btn .site-name  { font-size:.76rem; font-weight:700; }
+
+    .browser-screen { flex:1; background:var(--bg); border:1px solid var(--border); border-radius:8px; display:flex; align-items:center; justify-content:center; position:relative; overflow:hidden; min-height:0; }
+    .screen-idle { text-align:center; color:var(--text-dim); font-size:.9rem; line-height:1.7; }
+    .screen-loading { display:none; flex-direction:column; align-items:center; gap:8px; width:100%; padding:0 20px; }
+    .loading-bar-wrap { width:100%; height:4px; background:var(--border); border-radius:2px; overflow:hidden; }
+    .loading-bar { height:100%; background:var(--accent); border-radius:2px; width:0%; transition:width 1.6s ease; }
+    .loading-text { font-size:.68rem; color:var(--text-dim); }
+    .screen-result { display:none; width:100%; height:100%; }
+    .screen-result img { width:100%; height:100%; object-fit:cover; object-position:top; border-radius:7px; }
+
+    .success-badge { position:absolute; top:8px; right:8px; background:var(--green); color:#000; font-size:.62rem; font-weight:800; padding:3px 8px; border-radius:20px; display:none; }
+
+    /* HIGHWAY */
+    .highway { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px; position:relative; }
+    .http-label { font-family:'Space Mono',monospace; font-size:.65rem; color:var(--text-dim); letter-spacing:.2em; text-align:center; }
+    .road { width:5px; flex:1; max-height:130px; background:repeating-linear-gradient(to bottom, var(--border) 0px, var(--border) 8px, transparent 8px, transparent 16px); border-radius:3px; position:relative; }
+    .packet { position:absolute; left:50%; transform:translateX(-50%); width:26px; height:26px; border-radius:6px; display:flex; align-items:center; justify-content:center; font-size:.75rem; opacity:0; z-index:10; }
+    .packet.request  { background:var(--accent); color:#000; top:-13px; box-shadow:0 0 10px var(--accent); }
+    .packet.response { background:var(--green);  color:#000; bottom:-13px; box-shadow:0 0 10px var(--green); }
+
+    @keyframes travelDown { 0%{top:-13px;opacity:1} 100%{top:calc(100% - 13px);opacity:1} }
+    @keyframes travelUp   { 0%{bottom:-13px;opacity:1} 100%{bottom:calc(100% - 13px);opacity:1} }
+    .packet.animate-down { animation:travelDown 2s ease-in-out forwards; }
+    .packet.animate-up   { animation:travelUp   2s ease-in-out forwards; }
+
+    /* SERVER */
+    .server-leds { display:flex; gap:5px; margin-left:auto; }
+    .led { width:7px; height:7px; border-radius:50%; background:var(--text-dim); transition:background .3s; }
+    .led.on { background:var(--green); box-shadow:0 0 6px var(--green); }
+
+    .server-rack { display:flex; flex-direction:column; gap:5px; flex-shrink:0; }
+    .rack-item { background:rgba(108,63,197,.1); border:1px solid rgba(108,63,197,.25); border-radius:6px; padding:6px 10px; display:flex; align-items:center; gap:8px; font-size:.68rem; }
+    .rack-item .rack-icon { font-size:.85rem; }
+
+    .server-log { flex:1; background:#050810; border:1px solid var(--border); border-radius:8px; padding:7px 10px; font-family:'Space Mono',monospace; font-size:.8rem; color:var(--text-dim); overflow-y:auto; min-height:0; }
+    .log-line { margin-bottom:4px; line-height:1.5; }
+    .log-line.accent { color:var(--accent); }
+    .log-line.green  { color:var(--green); }
+    .log-line.orange { color:var(--accent2); }
+
+    /* FOOTER */
+    footer { padding:14px 24px; border-top:1px solid var(--border); background:var(--panel); display:flex; align-items:center; gap:16px; }
+    .step-msg-box { flex:1; background:#ffffff; border-radius:10px; padding:10px 16px; }
+    .step-msg-box p { font-size:.9rem; color:#1a2540; line-height:1.5; }
+    .step-msg-box p strong { color:#0077aa; }
+
+    .btn { padding:10px 22px; border-radius:8px; border:none; cursor:pointer; font-family:'Syne',sans-serif; font-weight:800; font-size:.82rem; transition:opacity .2s, transform .15s; white-space:nowrap; }
+    .btn:active { transform:scale(.97); }
+    .btn-primary { background:var(--accent); color:#000; }
+    .btn-primary:disabled { opacity:.35; cursor:not-allowed; }
+    .btn-reset { background:transparent; border:1px solid var(--border); color:var(--text-dim); }
+    .btn-reset:hover { border-color:var(--text-dim); color:var(--text); }
+
+    @keyframes panelPulse  { 0%,100%{box-shadow:none} 50%{box-shadow:0 0 20px rgba(0,212,255,.3)} }
+    @keyframes serverPulse { 0%,100%{box-shadow:none} 50%{box-shadow:0 0 20px rgba(108,63,197,.45)} }
+    .pulse-client { animation:panelPulse .7s ease 2; }
+    .pulse-server { animation:serverPulse .7s ease 2; }
+  </style>
+</head>
+<body>
+<div class="scene">
+
+  <header>
+    <h1>🌐 ¿Cómo viajan los datos?</h1>
+    <div class="step-indicator">
+      <div class="dot" id="d0"></div>
+      <div class="dot" id="d1"></div>
+      <div class="dot" id="d2"></div>
+      <div class="dot" id="d3"></div>
+      <div class="dot" id="d4"></div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- CLIENT -->
+    <div style="height:100%;">
+    <div class="panel" id="clientPanel">
+      <div class="panel-header">
+        <div class="panel-icon client-icon">💻</div>
+        <span class="panel-title">Cliente</span>
+        <span class="panel-sub">Tu navegador</span>
+      </div>
+      <div class="panel-body">
+        <div class="browser-bar">
+          <div class="browser-dots">
+            <span style="background:#ff5f57"></span>
+            <span style="background:#febc2e"></span>
+            <span style="background:#28c840"></span>
+          </div>
+          <div class="url-display" id="urlDisplay">Elige un sitio para visitar...</div>
+        </div>
+
+        <div class="site-selector" id="siteSelector">
+          <label>¿Qué página quieres visitar?</label>
+          <div class="sites-grid">
+            <button class="site-btn" data-url="www.youtube.com"   data-img="img/youtube.png"   onclick="selectSite(this)"><span class="site-emoji">▶️</span><span class="site-name">YouTube</span></button>
+            <button class="site-btn" data-url="www.google.com"    data-img="img/google.png"    onclick="selectSite(this)"><span class="site-emoji">🔍</span><span class="site-name">Google</span></button>
+            <button class="site-btn" data-url="www.instagram.com" data-img="img/instagram.png" onclick="selectSite(this)"><span class="site-emoji">📸</span><span class="site-name">Instagram</span></button>
+            <button class="site-btn" data-url="www.wikipedia.org" data-img="img/wikipedia.png" onclick="selectSite(this)"><span class="site-emoji">📖</span><span class="site-name">Wikipedia</span></button>
+          </div>
+        </div>
+
+        <div class="browser-screen" id="browserScreen">
+          <div class="screen-idle" id="screenIdle">
+            <div style="font-size:1.6rem;margin-bottom:6px">🖥️</div>
+            Elige un sitio arriba<br/>y presiona <strong style="color:var(--accent)">Enviar petición</strong>
+          </div>
+          <div class="screen-loading" id="screenLoading">
+            <div class="loading-text">Recibiendo archivos del servidor...</div>
+            <div class="loading-bar-wrap"><div class="loading-bar" id="loadingBar"></div></div>
+          </div>
+          <div class="screen-result" id="screenResult"></div>
+          <div class="success-badge" id="successBadge">✓ 200 OK</div>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <!-- HIGHWAY -->
+    <div class="highway">
+      <div class="http-label">HTTP</div>
+      <div class="road" id="road">
+        <div class="packet request"  id="reqPacket">📤</div>
+        <div class="packet response" id="resPacket">📥</div>
+      </div>
+      <div class="http-label">HTTP</div>
+    </div>
+
+    <!-- SERVER -->
+    <div style="height:100%;">
+    <div class="panel" id="serverPanel" style="border-color:var(--server-border); background:var(--server);">
+      <div class="panel-header" style="border-color:rgba(108,63,197,.3);">
+        <div class="panel-icon server-icon">🖧</div>
+        <span class="panel-title">Servidor</span>
+        <div class="server-leds">
+          <div class="led" id="led0"></div>
+          <div class="led" id="led1"></div>
+          <div class="led" id="led2"></div>
+        </div>
+      </div>
+      <div class="panel-body">
+        <div class="server-rack">
+          <div class="rack-item"><span class="rack-icon">📁</span><span>Archivos HTML / CSS</span></div>
+          <div class="rack-item"><span class="rack-icon">🗄️</span><span>Base de datos</span></div>
+          <div class="rack-item"><span class="rack-icon">⚡</span><span>Procesador</span></div>
+        </div>
+        <div class="server-log" id="serverLog">
+          <div class="log-line">// Servidor listo y en espera...</div>
+        </div>
+      </div>
+    </div>
+    </div>
+
+  </main>
+
+  <footer>
+    <div class="step-msg-box">
+      <p id="stepMsg"></p>
+    </div>
+    <button class="btn btn-reset" id="resetBtn" onclick="resetAll()">↩ Reiniciar</button>
+    <button class="btn btn-primary" id="mainBtn" disabled></button>
+  </footer>
+
+</div>
+<script>
+  // ── ESTADO ──
+  let step = 0;
+  let selectedSite = null;
+  let animating = false;
+
+  const PACKET_MS = 2000;
+
+  const sites = {
+    'www.youtube.com':   { name:'YouTube',   img:'img/youtube.png' },
+    'www.google.com':    { name:'Google',    img:'img/google.png' },
+    'www.instagram.com': { name:'Instagram', img:'img/instagram.png' },
+    'www.wikipedia.org': { name:'Wikipedia', img:'img/wikipedia.png' },
+  };
+
+  /*
+    6 mensajes: índice 0 = estado inicial (antes de cualquier click)
+                índices 1–5 = mensajes mostrados MIENTRAS se ejecuta cada paso
+  */
+  const MSGS = [
+    '<strong>Paso 1:</strong> Elige un sitio web para visitar y después presiona el botón.',
+    '<strong>Paso 2:</strong> Tu navegador envía una <strong>petición (request)</strong> a través de la carretera HTTP hacia el servidor. Es como llamar al timbre de una tienda.',
+    '<strong>Paso 3:</strong> El servidor recibió la petición. Sabe que pediste <strong id="siteName"></strong> y empieza a buscar los archivos necesarios.',
+    '<strong>Paso 4:</strong> El servidor encontró los archivos HTML y CSS. Los empaqueta y los envía de vuelta a través de HTTP.',
+    '<strong>Paso 5:</strong> Los archivos viajan de regreso al navegador. ¡La página está llegando!',
+    '<strong>¡Listo!</strong> El navegador recibió los archivos y los <strong>interpreta</strong>. ¡Así es como aparece la página en tu pantalla!',
+  ];
+
+  /*
+    Etiquetas del botón principal:
+    índice N = texto del botón LUEGO de completar el paso N (listo para hacer el paso N+1)
+    índice 0 = texto inicial del botón
+  */
+  const BTN = [
+    'Enviar petición →',       // inicial
+    'El servidor recibe →',    // después del paso 1
+    'Buscar archivos →',       // después del paso 2
+    'Enviar respuesta →',      // después del paso 3
+    '¡Ver el resultado! →',   // después del paso 4
+    'Probar de nuevo →',       // después del paso 5
+  ];
+
+  // ── INIT ──
+  (function init() {
+    setMsg(0);
+    setBtn(0, false); // texto inicial, deshabilitado
+    updateDots();
+  })();
+
+  // ── SELECCIÓN DE SITIO ──
+  function selectSite(btn) {
+    if (animating) return;
+    document.querySelectorAll('.site-btn').forEach(b => b.classList.remove('selected'));
+    btn.classList.add('selected');
+    selectedSite = btn.dataset.url;
+    document.getElementById('urlDisplay').textContent = selectedSite;
+    document.getElementById('urlDisplay').classList.add('active');
+    // Si ya había avanzado pasos, reiniciar suavemente
+    if (step > 0) resetAll(true);
+    else setBtn(0, true); // habilitar botón
+  }
+
+  // ── BOTÓN PRINCIPAL ──
+  document.getElementById('mainBtn').addEventListener('click', handleMainBtn);
+
+  function handleMainBtn() {
+    if (step === 5) { resetAll(false); return; }
+    if (!selectedSite || animating) return;
+    step++;
+    updateDots();
+    setMsg(step);
+    disableBtn();
+    if      (step === 1) doStep1();
+    else if (step === 2) doStep2();
+    else if (step === 3) doStep3();
+    else if (step === 4) doStep4();
+    else if (step === 5) doStep5();
+  }
+
+  // ── PASOS ──
+
+  function doStep1() {
+    // Paquete viaja del cliente al servidor
+    animating = true;
+    pulsePanel('clientPanel', 'pulse-client');
+    triggerPacket('reqPacket', 'animate-down', PACKET_MS, () => {
+      animating = false;
+      setBtn(1, true);
+    });
+  }
+
+  function doStep2() {
+    // Servidor recibe
+    animating = true;
+    pulsePanel('serverPanel', 'pulse-server');
+    ['led0','led1','led2'].forEach((id, i) =>
+      setTimeout(() => document.getElementById(id).classList.add('on'), i * 180)
+    );
+    addLog('> Petición recibida de: cliente', 'accent');
+    addLog('> URL solicitada: ' + selectedSite, 'accent');
+    setTimeout(() => { animating = false; setBtn(2, true); }, 900);
+  }
+
+  function doStep3() {
+    // Servidor busca archivos
+    animating = true;
+    setTimeout(() => addLog('> Procesador activado...', 'orange'), 200);
+    setTimeout(() => addLog('> Consultando base de datos...', 'orange'), 650);
+    setTimeout(() => {
+      addLog('> Archivos de ' + sites[selectedSite].name + ' encontrados. ✓', 'green');
+      animating = false;
+      setBtn(3, true);
+    }, 1150);
+  }
+
+  function doStep4() {
+    // Paquete viaja del servidor al cliente + barra de carga
+    animating = true;
+    addLog('> Empaquetando respuesta (HTML + CSS)...', 'green');
+    addLog('> Enviando respuesta al cliente...', 'green');
+    triggerPacket('resPacket', 'animate-up', PACKET_MS, () => {
+      // mostrar barra de carga
+      document.getElementById('screenIdle').style.display = 'none';
+      document.getElementById('siteSelector').style.display = 'none';
+      const sl = document.getElementById('screenLoading');
+      sl.style.display = 'flex';
+      setTimeout(() => { document.getElementById('loadingBar').style.width = '100%'; }, 60);
+      animating = false;
+      setBtn(4, true);
+    });
+  }
+
+  function doStep5() {
+    // Mostrar captura de pantalla del sitio
+    animating = true;
+    const site = sites[selectedSite];
+    const result = document.getElementById('screenResult');
+    result.innerHTML = `<img src="${site.img}" alt="${site.name}" />`;
+    document.getElementById('screenLoading').style.display = 'none';
+    result.style.display = 'block';
+    document.getElementById('successBadge').style.display = 'block';
+    document.getElementById('urlDisplay').textContent = '🔒 https://' + selectedSite;
+    addLog('> Respuesta entregada con exito. ✓', 'green');
+    addLog('> Estado: 200 OK', 'green');
+    setTimeout(() => {
+      animating = false;
+      setBtn(5, true); // "Probar de nuevo"
+    }, 300);
+  }
+
+  // ── HELPERS ──
+
+  function triggerPacket(id, animClass, duration, cb) {
+    const pkt = document.getElementById(id);
+    pkt.style.opacity = '0';
+    pkt.classList.remove('animate-down', 'animate-up');
+    void pkt.offsetWidth;
+    pkt.classList.add(animClass);
+    setTimeout(() => {
+      pkt.style.opacity = '0';
+      pkt.classList.remove(animClass);
+      if (cb) cb();
+    }, duration);
+  }
+
+  function addLog(msg, cls) {
+    const log = document.getElementById('serverLog');
+    const line = document.createElement('div');
+    line.className = 'log-line' + (cls ? ' ' + cls : '');
+    line.textContent = msg;
+    log.appendChild(line);
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function setMsg(i) {
+    document.getElementById('stepMsg').innerHTML = MSGS[i] || '';
+    const el = document.getElementById('siteName');
+    if (el && selectedSite) el.textContent = sites[selectedSite].name;
+  }
+
+  function setBtn(index, enabled) {
+    const btn = document.getElementById('mainBtn');
+    btn.textContent = BTN[index];
+    btn.disabled = !enabled;
+  }
+
+  function disableBtn() {
+    document.getElementById('mainBtn').disabled = true;
+  }
+
+  function pulsePanel(id, cls) {
+    const el = document.getElementById(id);
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), 1400);
+  }
+
+  function updateDots() {
+    for (let i = 0; i < 5; i++) {
+      const d = document.getElementById('d' + i);
+      d.classList.remove('active', 'done');
+      if (step === 0)      { if (i === 0) d.classList.add('active'); }
+      else if (i < step)   { d.classList.add('done'); }
+      else if (i === step) { d.classList.add('active'); }
+    }
+  }
+
+  function resetAll(keepSite) {
+    step = 0; animating = false;
+
+    if (!keepSite) {
+      selectedSite = null;
+      document.querySelectorAll('.site-btn').forEach(b => b.classList.remove('selected'));
+      document.getElementById('urlDisplay').textContent = 'Elige un sitio para visitar...';
+      document.getElementById('urlDisplay').classList.remove('active');
+    }
+
+    // cliente
+    document.getElementById('siteSelector').style.display = 'block';
+    document.getElementById('screenIdle').style.display = 'flex';
+    document.getElementById('screenLoading').style.display = 'none';
+    document.getElementById('screenResult').style.display = 'none';
+    document.getElementById('successBadge').style.display = 'none';
+    const lb = document.getElementById('loadingBar');
+    lb.style.transition = 'none'; lb.style.width = '0%';
+    setTimeout(() => { lb.style.transition = 'width 1.6s ease'; }, 60);
+
+    // servidor
+    ['led0','led1','led2'].forEach(id => document.getElementById(id).classList.remove('on'));
+    document.getElementById('serverLog').innerHTML = '<div class="log-line">// Servidor listo y en espera...</div>';
+
+    // paquetes
+    ['reqPacket','resPacket'].forEach(id => {
+      const p = document.getElementById(id);
+      p.style.opacity = '0';
+      p.classList.remove('animate-down','animate-up');
+    });
+
+    updateDots();
+    setMsg(0);
+    setBtn(0, keepSite && selectedSite ? true : false);
+    if (keepSite && selectedSite) setBtn(0, true);
+  }
+</script>
+</body>
+</html>
